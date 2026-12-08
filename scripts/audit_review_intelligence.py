@@ -55,6 +55,22 @@ def generated_games() -> dict[str, str]:
     return mapped
 
 
+def generated_topic_games() -> dict[str, str]:
+    mapped: dict[str, str] = {}
+    for page in sorted((ROOT / "topics" / "game").glob("*/index.html")):
+        text = page.read_text(encoding="utf-8", errors="ignore")
+        match = re.search(r"NEURAL_CRITIC_STATIC_TOPIC=(\\{.*?\\});</script>", text)
+        if not match:
+            continue
+        try:
+            topic = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if topic.get("type") == "game" and topic.get("name"):
+            mapped[norm(topic["name"])] = str(topic.get("slug") or page.parent.name)
+    return mapped
+
+
 def require(condition: bool, message: str, failures: list[str]) -> None:
     if not condition:
         failures.append(message)
@@ -92,7 +108,7 @@ def main() -> int:
         require("from('articles')" not in script and "from('games')" not in script, f"{label} hub must not create a second direct Supabase content owner", failures)
         require("stories/${encodeURIComponent(slug)}/" in script, f"{label} hub must use canonical story links", failures)
         require("games/${encodeURIComponent(slug)}/" in script, f"{label} hub must use stored canonical game slugs", failures)
-        require("slugify(" not in script, f"{label} hub must not guess game slugs from titles", failures)
+        require("topics/game/${encodeURIComponent(topicGameSlug(" in script, f"{label} hub must link unmapped database games to canonical Game Graph hubs", failures)
 
     require("data-review-game-target" in review_js and "review_game_hub_click" in review_js, "Review-to-Game-Hub action/analytics contract is missing", failures)
     require("data-guide-game-target" in guide_js and "guide_game_hub_click" in guide_js, "Guide-to-Game-Hub action/analytics contract is missing", failures)
@@ -121,6 +137,7 @@ def main() -> int:
     reviews = [row for row in articles if is_review(row)]
     guides = [row for row in articles if is_guide(row)]
     games = generated_games()
+    topic_games = generated_topic_games()
 
     require(bool(reviews), "Published fallback must contain at least one review", failures)
     require(bool(guides), "Published fallback must contain at least one guide", failures)
@@ -132,7 +149,7 @@ def main() -> int:
             slug = str(row.get("slug") or "").strip()
             require(bool(key), f"Published {kind} {slug or '<unknown>'} is missing game identity", failures)
             if key:
-                require(norm(key) in games, f"Published {kind} {slug or '<unknown>'} does not map to a generated canonical Game Hub: {key}", failures)
+                require(norm(key) in games or norm(key) in topic_games, f"Published {kind} {slug or '<unknown>'} does not map to a generated canonical Game Hub or Game Graph hub: {key}", failures)
 
     if failures:
         print("Reviews + Guides journey audit failed:")
@@ -142,7 +159,7 @@ def main() -> int:
 
     print(
         "Reviews + Guides journey audit passed: "
-        f"{len(reviews)} reviews and {len(guides)} guides map to generated canonical Game Hubs; "
+        f"{len(reviews)} reviews and {len(guides)} guides map to generated canonical Game Database or Game Graph hubs; "
         "shared Content API, clean hub, story, sitemap, accessibility, light-mode contrast and analytics contracts are present."
     )
     return 0
