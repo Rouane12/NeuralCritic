@@ -4,6 +4,8 @@
   const esc=(v='')=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const storyHref=slug=>`stories/${encodeURIComponent(slug)}/`;
   const gameHref=slug=>`games/${encodeURIComponent(slug)}/`;
+  const topicGameSlug=name=>String(name||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  const topicGameHref=name=>`topics/game/${encodeURIComponent(topicGameSlug(name))}/`;
   const norm=v=>String(v||'').trim().toLowerCase();
   const scoreOf=r=>window.NeuralCriticContentAPI.normalizeScore(r.review_meta?.score);
   const fmtDate=v=>{try{return new Intl.DateTimeFormat('en',{year:'numeric',month:'short',day:'numeric'}).format(new Date(v))}catch(_){return''}};
@@ -52,7 +54,9 @@
   }
   function card(r){
     const score=scoreOf(r), game=gameFor(r);
-    const gameLink=game?`<a class="nc-review-game-link" href="${gameHref(game.slug)}" data-review-game-target="${esc(game.slug)}" data-review-source="${esc(r.slug)}">OPEN GAME HUB <span aria-hidden="true">→</span></a>`:'';
+    const target=game?.slug||topicGameSlug(r.gameKey);
+    const href=game?gameHref(game.slug):(r.gameKey?topicGameHref(r.gameKey):'');
+    const gameLink=href?`<a class="nc-review-game-link" href="${href}" data-review-game-target="${esc(target)}" data-review-source="${esc(r.slug)}">OPEN GAME HUB <span aria-hidden="true">→</span></a>`:'';
     return `<article class="nc-review-card"><a class="nc-review-card-media" href="${storyHref(r.slug)}" data-review-target="${esc(r.slug)}" data-review-placement="archive">${r.image_url?`<img src="${esc(r.image_url)}" alt="${esc(r.gameKey||r.title)}">`:'<div>NEURAL CRITIC</div>'}<span>${score.toFixed(1)}</span></a><div class="nc-review-card-copy"><small>${esc(r.platforms.map(platformLabel).join(' · ')||'REVIEW')}</small><h3><a href="${storyHref(r.slug)}" data-review-target="${esc(r.slug)}" data-review-placement="archive">${esc(r.gameKey||r.title.replace(/\s+Review:.*/i,''))}</a></h3><p>${esc(r.review_meta.verdict||r.description)}</p><div class="nc-review-card-meta"><span>${esc(r.review_meta.developer||'')}</span><time>${esc(fmtDate(r.published_at))}</time></div><div class="nc-review-card-actions"><a class="nc-review-read-link" href="${storyHref(r.slug)}" data-review-target="${esc(r.slug)}" data-review-placement="archive_cta">READ REVIEW <span aria-hidden="true">→</span></a>${gameLink}</div></div></article>`;
   }
   function renderGrid(){const out=filtered();$('#review-result-count').textContent=`${out.length} ${out.length===1?'REVIEW':'REVIEWS'}`;$('#review-grid').innerHTML=out.length?out.map(card).join(''):'<p class="nc-review-empty">No reviews match these filters.</p>'}
