@@ -15,12 +15,13 @@ import re
 import sys
 from pathlib import Path
 
-from build_runtime_fallback import fetch_published, load_manual_articles, merge_published
+from build_runtime_fallback import fetch_published, merge_published
 
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX_PATH = ROOT / "data" / "articles.json"
 DETAIL_DIR = ROOT / "data" / "articles"
+REPOSITORY_INDEX_PATH = ROOT / "data" / "repository-articles.json"
 STORIES_DIR = ROOT / "stories"
 SITE_ORIGIN = "https://www.neuralcritic.net"
 
@@ -93,7 +94,13 @@ def main() -> int:
         try:
             live = fetch_published()
             live_count = len(live)
-            expected = merge_published(live, load_manual_articles())
+            repository_rows = load_json(REPOSITORY_INDEX_PATH)
+            if not isinstance(repository_rows, list) or not all(isinstance(row, dict) for row in repository_rows):
+                raise RuntimeError("data/repository-articles.json must be a list of objects.")
+            # Compare against the persisted repository-published rows, not the raw
+            # authoring files: the publication pipeline localizes imageLocal values
+            # (including nested content blocks) before writing the runtime fallback.
+            expected = merge_published(live, repository_rows)
             if expected != fallback:
                 expected_slugs = [str(row.get("slug") or "") for row in expected]
                 fallback_slugs = [str(row.get("slug") or "") for row in fallback]
