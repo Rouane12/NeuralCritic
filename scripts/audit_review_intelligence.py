@@ -59,7 +59,7 @@ def generated_topic_games() -> dict[str, str]:
     mapped: dict[str, str] = {}
     for page in sorted((ROOT / "topics" / "game").glob("*/index.html")):
         text = page.read_text(encoding="utf-8", errors="ignore")
-        match = re.search(r"NEURAL_CRITIC_STATIC_TOPIC=(\\{.*?\\});</script>", text)
+        match = re.search(r"NEURAL_CRITIC_STATIC_TOPIC=(\{.*?\});</script>", text)
         if not match:
             continue
         try:
