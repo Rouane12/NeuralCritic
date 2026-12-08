@@ -42,7 +42,22 @@ def validate_analytics():
     )
     for marker in required:
         if marker not in t: fail(f'analytics canonical-story attribution guard is missing: {marker}')
-def validate_articles(rows,game_titles,game_slugs,urls):
+def game_graph_titles():
+    titles=set()
+    for page in sorted((ROOT/'topics'/'game').glob('*/index.html')):
+        source=page.read_text(encoding='utf-8',errors='ignore')
+        match=re.search(r'NEURAL_CRITIC_STATIC_TOPIC=(\{.*?\});</script>',source)
+        if not match:
+            continue
+        try:
+            topic=json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if topic.get('type')=='game' and str(topic.get('name') or '').strip():
+            titles.add(str(topic['name']).casefold())
+    return titles
+
+def validate_articles(rows,game_titles,game_slugs,game_graph,urls):
     for s,c in Counter(str(r.get('slug') or '').strip() for r in rows).items():
         if s and c>1: fail(f'duplicate published article slug: {s}')
     now=datetime.now(timezone.utc)
@@ -67,7 +82,7 @@ def validate_articles(rows,game_titles,game_slugs,urls):
             if not str(review.get('verdict') or '').strip(): fail(f'{s}: review is missing verdict')
             if not game: warn(f'{s}: scored review has no game_key')
         if sec=='news' and (not str(news.get('sourceName') or news.get('source_name') or '').strip() or not str(news.get('sourceUrl') or news.get('source_url') or '').strip()): warn(f'{s}: news story is missing source provenance')
-        if game and game.casefold() not in game_titles and game.casefold() not in game_slugs: warn(f"{s}: game_key '{game}' has no Games Database record")
+        if game and game.casefold() not in game_titles and game.casefold() not in game_slugs and game.casefold() not in game_graph: warn(f"{s}: game_key '{game}' has neither a Games Database record nor a canonical Game Graph hub")
 def validate_games(rows,review_scores,urls):
     for s,c in Counter(str(r.get('slug') or '').strip() for r in rows).items():
         if s and c>1: fail(f'duplicate game slug: {s}')
@@ -89,12 +104,12 @@ def main():
     try:
         articles=rest('articles',{'select':'slug,title,description,status,published_at,article_format,editorial_section,image_url,image_alt,game_key,review_meta,news_meta','status':'eq.published','order':'published_at.desc','limit':'500'}); games=rest('games',{'select':'slug,title,neural_critic_score,score_article_slug','order':'title.asc','limit':'500'})
     except Exception as e: print(f'RELIABILITY AUDIT FAILED: live publication data unavailable: {e}'); return 1
-    urls=sitemap_urls(); titles={str(g.get('title') or '').casefold() for g in games if g.get('title')}; slugs={str(g.get('slug') or '').casefold() for g in games if g.get('slug')}; scores={}
+    urls=sitemap_urls(); titles={str(g.get('title') or '').casefold() for g in games if g.get('title')}; slugs={str(g.get('slug') or '').casefold() for g in games if g.get('slug')}; graph=game_graph_titles(); scores={}
     for r in articles:
         m=r.get('review_meta') if isinstance(r.get('review_meta'),dict) else {}
         try:scores[str(r.get('slug') or '')]=float(m['score'])
         except (KeyError,TypeError,ValueError):pass
-    validate_analytics(); validate_articles(articles,titles,slugs,urls); validate_games(games,scores,urls)
+    validate_analytics(); validate_articles(articles,titles,slugs,graph,urls); validate_games(games,scores,urls)
     print(f'Reliability audit inspected {len(articles)} published stories and {len(games)} game records.')
     for m in WARNINGS: print('WARNING:',m)
     for m in ERRORS: print('ERROR:',m)
