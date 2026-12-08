@@ -231,8 +231,13 @@ def check_feed(static_slugs: set[str]) -> None:
     if root.tag != "rss":
         error("feed.xml must be an RSS document.")
         return
+
+    # RSS is intentionally a latest-30 discovery feed, not a mirror of the
+    # complete publication index. Validate the bounded feed contract instead
+    # of warning on every older canonical story omitted by design.
+    items = root.findall("./channel/item")
     feed_slugs: set[str] = set()
-    for item in root.findall("./channel/item"):
+    for item in items:
         link = (item.findtext("link") or "").strip()
         if not link:
             error("RSS item is missing a link.")
@@ -245,10 +250,17 @@ def check_feed(static_slugs: set[str]) -> None:
             error(f"Legacy query article URL remains in RSS: {link}")
         match = STORY_PATTERN.fullmatch(parsed.path)
         if match:
-            feed_slugs.add(match.group(1))
-    missing = static_slugs - feed_slugs
-    if missing:
-        warn("Static fallback articles missing from current RSS feed: " + ", ".join(sorted(missing)))
+            slug = match.group(1)
+            if slug in feed_slugs:
+                error(f"Duplicate canonical story in RSS feed: {slug}")
+            feed_slugs.add(slug)
+            if slug not in static_slugs:
+                error(f"RSS feed contains a story missing from the static publication index: {slug}")
+
+    expected_count = min(30, len(static_slugs))
+    if len(items) != expected_count:
+        warn(f"RSS feed contains {len(items)} item(s); expected the latest {expected_count} under the 30-item feed policy.")
+
     home = text("index.html")
     if 'type="application/rss+xml"' not in home or 'href="feed.xml"' not in home:
         error("index.html is missing RSS autodiscovery metadata.")
