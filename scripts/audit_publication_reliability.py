@@ -55,6 +55,7 @@ def game_graph_titles():
             continue
         if topic.get('type')=='game' and str(topic.get('name') or '').strip():
             titles.add(str(topic['name']).casefold())
+            titles.add(str(topic.get('slug') or page.parent.name).casefold())
     return titles
 
 def validate_articles(rows,game_titles,game_slugs,game_graph,urls):
@@ -82,7 +83,8 @@ def validate_articles(rows,game_titles,game_slugs,game_graph,urls):
             if not str(review.get('verdict') or '').strip(): fail(f'{s}: review is missing verdict')
             if not game: warn(f'{s}: scored review has no game_key')
         if sec=='news' and (not str(news.get('sourceName') or news.get('source_name') or '').strip() or not str(news.get('sourceUrl') or news.get('source_url') or '').strip()): warn(f'{s}: news story is missing source provenance')
-        if game and game.casefold() not in game_titles and game.casefold() not in game_slugs and game.casefold() not in game_graph: warn(f"{s}: game_key '{game}' has neither a Games Database record nor a canonical Game Graph hub")
+        game_slug=re.sub(r'[^a-z0-9]+','-',game.casefold()).strip('-')
+        if game and game.casefold() not in game_titles and game.casefold() not in game_slugs and game.casefold() not in game_graph and game_slug not in game_graph: warn(f"{s}: game_key '{game}' has neither a Games Database record nor a canonical Game Graph hub")
 def validate_games(rows,review_scores,urls):
     for s,c in Counter(str(r.get('slug') or '').strip() for r in rows).items():
         if s and c>1: fail(f'duplicate game slug: {s}')
